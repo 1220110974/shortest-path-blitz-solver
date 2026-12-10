@@ -1,83 +1,88 @@
 #!/usr/bin/env python3
-"""Shortest Path Blitz: fastest solver.
+"""Fastest solver for the Shortest Path Blitz bounty.
 
-The grader drops one case file into /input/<id>.in; this program
-writes, for each query (s, t), the least total weight of a
-directed path from s to t, or -1 when t cannot be reached, one
-answer per line in /output/<id>.out. When /input is absent (a
-local run) it reads the case from standard input and prints the
-answers instead.
+One case file arrives in /input/<id>.in: a directed graph with
+up to 25,000 nodes and 60,000 edges, plus up to 50,000 queries.
+For each query (s, t) this program writes the least total weight
+of a directed path from s to t, or -1 when t is unreachable, one
+answer per line in /output/<id>.out. With no /input directory
+(a local run) it reads the case from standard input and prints
+the answers instead. Edge weights are non-negative and may be
+zero, so Dijkstra's algorithm applies.
 
-The work is grouped by source: all queries sharing one source
-are answered by a single Dijkstra run from that source, and the
-run stops as soon as every target of that source is settled.
-The brief bounds the total reach of a test (reachable nodes and
-their outgoing edges, summed over distinct sources) at 160,000,
-so this stays well inside the time caps. Parallel edges are
-merged to the lightest one before the search starts.
+The trick is grouping the work by source. All queries that
+start at the same node are answered by one Dijkstra run from
+that node, and the run stops as soon as every target of that
+source has been settled. Parallel edges are merged to the
+lightest one before the search. The brief bounds the total reach
+of a test — reachable nodes plus their outgoing edges, summed
+over distinct sources — at 160,000, so this stays well inside
+the 1.65-second caps.
 """
 
 import heapq
 import sys
 from pathlib import Path
 
-INF = 10 ** 30
+HUGE = 10 ** 30
 
 
-def dijkstra(start, targets, graph):
-    """Least weights from start until every target is settled.
+def run_dijkstra(source, wanted, graph):
+    """Least weights from source until every wanted node settles.
 
-    Zero-weight edges are fine here: Dijkstra only needs
-    non-negative weights, and a settled node is final.
+    Stopping early matters: a source with one nearby target
+    should not pay for exploring the whole graph. A node taken
+    off the heap with its recorded distance is final, which is
+    why zero-weight edges cause no trouble.
     """
-    dist = {start: 0}
-    heap = [(0, start)]
-    found = {}
-    remaining = set(targets)
-    remaining.discard(start)
-    if start in targets:
-        found[start] = 0
+    best = {source: 0}
+    heap = [(0, source)]
+    settled = {}
+    left = set(wanted)
+    if source in left:
+        settled[source] = 0
+        left.discard(source)
     push = heapq.heappush
     pop = heapq.heappop
-    while heap and remaining:
+    while heap and left:
         d, node = pop(heap)
-        if d != dist.get(node):
+        if d != best.get(node):
             continue
-        if node in remaining:
-            found[node] = d
-            remaining.discard(node)
-            if not remaining:
+        if node in left:
+            settled[node] = d
+            left.discard(node)
+            if not left:
                 break
         for nxt, w in graph[node]:
             nd = d + w
-            if nd < dist.get(nxt, INF):
-                dist[nxt] = nd
+            if nd < best.get(nxt, HUGE):
+                best[nxt] = nd
                 push(heap, (nd, nxt))
-    return found
+    return settled
 
 
-def build_graph(count, edges):
-    """Adjacency lists with only the lightest edge per (u, v)."""
+def make_graph(node_count, edges):
+    """Adjacency lists keeping only the lightest parallel edge."""
     lightest = {}
     for u, v, w in edges:
         key = (u, v)
-        if w < lightest.get(key, INF):
+        if w < lightest.get(key, HUGE):
             lightest[key] = w
-    graph = [[] for _ in range(count)]
+    graph = [[] for _ in range(node_count)]
     for (u, v), w in lightest.items():
         graph[u].append((v, w))
     return graph
 
 
-def read_case():
-    """Return (text, output path or None) for this run."""
-    in_dir = Path("/input")
-    in_files = sorted(in_dir.glob("*.in")) if in_dir.is_dir() else []
-    if not in_files:
-        return sys.stdin.buffer.read(), None
+def load_case():
+    """Return (case bytes, output path or None) for this run."""
     import os
 
-    in_path = in_files[0]
+    in_dir = Path("/input")
+    found = sorted(in_dir.glob("*.in")) if in_dir.is_dir() else []
+    if not found:
+        return sys.stdin.buffer.read(), None
+    in_path = found[0]
     out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
     out_dir.mkdir(parents=True, exist_ok=True)
     return in_path.read_bytes(), out_dir / (in_path.stem + ".out")
@@ -85,33 +90,33 @@ def read_case():
 
 def main():
     """Solve the case and write the answers out."""
-    data, out_path = read_case()
+    data, out_path = load_case()
     numbers = list(map(int, data.split()))
     if not numbers:
         if out_path is not None:
             out_path.write_text("", encoding="utf-8")
         return 0
-    index = 0
-    n = numbers[index]
-    m = numbers[index + 1]
-    q = numbers[index + 2]
-    index += 3
+    pos = 0
+    n = numbers[pos]
+    m = numbers[pos + 1]
+    q = numbers[pos + 2]
+    pos += 3
     edges = []
     for _ in range(m):
-        edges.append((numbers[index], numbers[index + 1], numbers[index + 2]))
-        index += 3
+        edges.append((numbers[pos], numbers[pos + 1], numbers[pos + 2]))
+        pos += 3
     queries = []
     for _ in range(q):
-        queries.append((numbers[index], numbers[index + 1]))
-        index += 2
-    graph = build_graph(n, edges)
-    by_source = {}
+        queries.append((numbers[pos], numbers[pos + 1]))
+        pos += 2
+    graph = make_graph(n, edges)
+    grouped = {}
     for qi, (s, t) in enumerate(queries):
-        by_source.setdefault(s, []).append((qi, t))
+        grouped.setdefault(s, []).append((qi, t))
     answers = [""] * q
-    for source, wanted in by_source.items():
+    for source, wanted in grouped.items():
         targets = {t for _, t in wanted}
-        found = dijkstra(source, targets, graph)
+        found = run_dijkstra(source, targets, graph)
         for qi, t in wanted:
             answers[qi] = str(found.get(t, -1))
     text = "\n".join(answers) + ("\n" if answers else "")

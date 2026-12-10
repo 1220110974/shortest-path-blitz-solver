@@ -8,9 +8,9 @@ My entry for the [Shortest Path Blitz](https://make.fun/bounty/u-hamsyh-shortest
 
 ## What it does
 
-A single `main.py` in pure Python 3.13, standard library only. It reads one case from `/input/<id>.in` — a directed graph with up to 25,000 nodes and 60,000 edges, plus up to 50,000 queries — and writes, for each query `(s, t)`, the least total weight of a directed path from `s` to `t` (or `-1` when `t` cannot be reached) to `/output/<id>.out`. Edge weights are non-negative and may be zero.
+One file, `main.py`, in pure Python 3.13 with no libraries beyond the standard one. It takes a case from `/input/<id>.in` — a directed graph of up to 25,000 nodes and 60,000 edges, plus up to 50,000 queries — and answers, for each query `(s, t)`, the least total weight of a directed path from `s` to `t`, or `-1` when `t` cannot be reached, writing the answers to `/output/<id>.out`. Edge weights are non-negative, and zero is allowed.
 
-The work is grouped by source: all queries sharing one source are answered by a single Dijkstra run from that source, and each run stops as soon as every target of that source is settled. Parallel edges are merged to the lightest one first. The brief bounds the total reach of a test at 160,000, so this stays well inside the 1.65-second caps.
+The speed comes from grouping the work by source. Every query starting at the same node is answered by a single Dijkstra run from that node, and each run stops as soon as every target of that source has been settled, so a source with one nearby target never pays for exploring the whole graph. Parallel edges are merged down to the lightest one first. The brief bounds the total reach of a test at 160,000, so this stays well inside the 1.65-second caps.
 
 ## Run it locally
 
